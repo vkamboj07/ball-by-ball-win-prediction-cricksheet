@@ -23,6 +23,26 @@ A big data pipeline over the complete [Cricsheet](https://cricsheet.org) ball-by
 - **Batter vs bowler matchups** with sample-size reliability tiers, so 8-ball "rivalries" aren't over-read.
 - **What-if simulator**: set a chase situation and see the win chance.
 
+## My contributions
+
+I owned the infrastructure and data-engineering half of the pipeline:
+
+- **Cluster:** set up the 10-container Hadoop/Hive/Spark cluster in Docker Compose. I fixed the YARN configuration
+  that stopped MapReduce from running at all (a missing shuffle service, and too little NodeManager memory for the
+  reduce stage), and built custom images that add the Python and numpy the jobs need.
+- **HDFS ingestion:** classified and uploaded 22,818 match files, split into limited-overs and Test matches, and
+  verified the upload by count.
+- **PySpark ETL:** flattened deeply nested match JSON into ball-by-ball Parquet (11.5M deliveries) with explicit
+  schemas, partitioned by format. I traced and fixed a silent data loss: rain-adjusted targets such as `43.4` overs
+  were read as integers, which dropped 158 matches.
+- **Feature engineering:** built the match-state features (required rate, resources left, momentum) and rolling player
+  form with Spark window functions. The window ends at the previous match (`rowsBetween(-10, -1)`) so no match leaks
+  into its own features. I verified the history features against a brute-force recomputation and fixed ball counts
+  for The Hundred's 5-ball overs.
+- **Deployment:** packaged the dashboard for hosting. I compressed 480 MB of exported results into 63 MB of Parquet
+  read one match at a time, added the Docker image, wrote the CI workflow, and deployed it to Streamlit Community
+  Cloud.
+
 ## Results
 
 Evaluated on **1,201,560 held-out deliveries** from the 2021/22 season onward. The split is by date, so the models
@@ -123,13 +143,10 @@ python -m unittest tests.test_dashboard_snapshots tests.test_cricket_pipeline -v
 - Hyperparameters were not tuned. A validated GBT tuning might overtake logistic regression.
 - Matchup records are descriptive, not predictive: most batter-bowler pairs have fewer than 12 balls.
 
-## Team
+## Acknowledgements
 
-| | Ownership |
-|---|---|
-| **Vaibhav Kamboj** | Docker cluster and HDFS, PySpark ETL, feature engineering |
-| **Samaira** | Dashboard, API and offline model, testing |
-| **Harsha** | MapReduce, Hive, machine learning |
+Built as a team project with **Samaira** (dashboard, API and testing) and **Harsha** (MapReduce, Hive and the ML
+models).
 
 ## Data
 
