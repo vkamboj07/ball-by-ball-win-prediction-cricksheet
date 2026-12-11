@@ -1,0 +1,7 @@
+# Only affects builds whose context is the repo root (dashboard/Dockerfile).
+**
+!dashboard/
+!.streamlit/config.toml
+dashboard/data_cache/
+dashboard/__pycache__/
+dashboard/*.bak*

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "deploy/**", "fix/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: dashboard/requirements.txt
+      - name: Install dashboard dependencies
+        run: pip install -r dashboard/requirements.txt
+      - name: Syntax check every Python file
+        run: python -m compileall -q dashboard mapreduce etl features ml backend tests
+      - name: Dashboard snapshots and views
+        run: python -m unittest tests.test_dashboard_snapshots -v
+      - name: Pipeline tests (tests needing local raw data are skipped)
+        run: python -m unittest tests.test_cricket_pipeline -v
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the dashboard image
+        run: docker build -f dashboard/Dockerfile -t cricket-dashboard .
+      - name: Start it and wait for the health check
+        run: |
+          docker run -d --name dash -p 8501:8501 cricket-dashboard
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8501/_stcore/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs dash
+          exit 1

@@ -1,0 +1,179 @@
+# Hadoop + Spark + Hive stack for the cricket analytics pipeline.
+# Images: BDE2020 (well-known reference stack: hadoop 3.2.1, hive 2.3.2, spark 3.1.1).
+# Bring up: docker compose up -d
+# HDFS UI:        http://localhost:9870
+# YARN UI:        http://localhost:8088
+# Spark master UI: http://localhost:8080
+# HiveServer2:    jdbc:hive2://localhost:10000
+
+services:
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    restart: always
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+      - ./:/workspace
+    environment:
+      - CLUSTER_NAME=cricket-analytics
+    env_file:
+      - ./hadoop.env
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode
+    restart: always
+    depends_on:
+      - namenode
+    ports:
+      - "9864:9864"
+    volumes:
+      - hadoop_datanode:/hadoop/dfs/data
+    environment:
+      - SERVICE_PRECONDITION=namenode:9870
+    env_file:
+      - ./hadoop.env
+
+  resourcemanager:
+    image: bde2020/hadoop-resourcemanager:2.0.0-hadoop3.2.1-java8
+    container_name: resourcemanager
+    restart: always
+    depends_on:
+      - namenode
+      - datanode
+    ports:
+      - "8088:8088"
+    volumes:
+      - ./:/workspace
+    environment:
+      - SERVICE_PRECONDITION=namenode:9000 namenode:9870 datanode:9864
+    env_file:
+      - ./hadoop.env
+
+  nodemanager:
+    # Built, not pulled: the stock image has no python3 and YARN needs it to
+    # run the streaming mapper/reducer. See docker/nodemanager.Dockerfile.
+    build:
+      context: ./docker
+      dockerfile: nodemanager.Dockerfile
+    image: cricket-analytics/hadoop-nodemanager:3.2.1
+    container_name: nodemanager
+    restart: always
+    depends_on:
+      - namenode
+      - datanode
+      - resourcemanager
+    ports:
+      - "8042:8042"
+    volumes:
+      - ./:/workspace
+    environment:
+      - SERVICE_PRECONDITION=namenode:9000 namenode:9870 datanode:9864 resourcemanager:8088
+    env_file:
+      - ./hadoop.env
+
+  historyserver:
+    image: bde2020/hadoop-historyserver:2.0.0-hadoop3.2.1-java8
+    container_name: historyserver
+    restart: always
+    depends_on:
+      - namenode
+      - datanode
+      - resourcemanager
+    ports:
+      - "8188:8188"
+    volumes:
+      - hadoop_historyserver:/hadoop/yarn/timeline
+    environment:
+      - SERVICE_PRECONDITION=namenode:9000 namenode:9870 datanode:9864 resourcemanager:8088
+    env_file:
+      - ./hadoop.env
+
+  hive-metastore-postgresql:
+    image: bde2020/hive-metastore-postgresql:2.3.0
+    container_name: hive-metastore-postgresql
+    restart: always
+    volumes:
+      - hive_metastore_postgresql:/var/lib/postgresql/data
+
+  hive-metastore:
+    image: bde2020/hive:2.3.2-postgresql-metastore
+    container_name: hive-metastore
+    restart: always
+    depends_on:
+      - namenode
+      - datanode
+      - hive-metastore-postgresql
+    ports:
+      - "9083:9083"
+    command: /opt/hive/bin/hive --service metastore
+    environment:
+      - SERVICE_PRECONDITION=namenode:9870 datanode:9864 hive-metastore-postgresql:5432
+    env_file:
+      - ./hadoop.env
+
+  hive-server:
+    image: bde2020/hive:2.3.2-postgresql-metastore
+    container_name: hive-server
+    restart: always
+    depends_on:
+      - hive-metastore
+    ports:
+      - "10000:10000"
+      - "10002:10002"
+    volumes:
+      - ./hive:/workspace/hive
+    environment:
+      - SERVICE_PRECONDITION=hive-metastore:9083
+      - HIVE_SITE_CONF_hive_metastore_uris=thrift://hive-metastore:9083
+    env_file:
+      - ./hadoop.env
+
+  spark-master:
+    # Built, not pulled: pyspark.ml needs numpy. See docker/spark-master.Dockerfile.
+    build:
+      context: ./docker
+      dockerfile: spark-master.Dockerfile
+    image: cricket-analytics/spark-master:3.1.1
+    container_name: spark-master
+    restart: always
+    depends_on:
+      - namenode
+      - datanode
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+    volumes:
+      - ./:/workspace
+    environment:
+      - INIT_DAEMON_STEP=setup_spark
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+
+  spark-worker:
+    # Built, not pulled: pyspark.ml needs numpy. See docker/spark-worker.Dockerfile.
+    build:
+      context: ./docker
+      dockerfile: spark-worker.Dockerfile
+    image: cricket-analytics/spark-worker:3.1.1
+    container_name: spark-worker
+    restart: always
+    depends_on:
+      - spark-master
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./:/workspace
+    environment:
+      - "SPARK_MASTER=spark://spark-master:7077"
+      - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+    deploy:
+      replicas: 1
+
+volumes:
+  hadoop_namenode:
+  hadoop_datanode:
+  hadoop_historyserver:
+  hive_metastore_postgresql:

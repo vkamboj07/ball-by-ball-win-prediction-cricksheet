@@ -1,0 +1,9 @@
+pyspark==3.5.1
+findspark
+pandas
+pyarrow
+mlflow
+streamlit
+fastapi  # backend/main.py
+uvicorn  # serves it: python -m uvicorn main:app --app-dir backend
+setuptools  # provides the distutils shim pyspark needs on Python 3.12+

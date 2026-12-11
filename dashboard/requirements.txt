@@ -1,0 +1,11 @@
+# Dependencies of the hosted dashboard (Streamlit Community Cloud reads the
+# requirements.txt next to the app first). Pinned to the versions the
+# dashboard was tested with. No Spark, no Hive client: the hosted dashboard
+# reads the Parquet snapshots in dashboard/data/.
+# For a live Hive connection on a machine that can build sasl, also install
+# requirements-dashboard.txt.
+streamlit==1.63.0
+altair==6.2.2
+pandas==3.0.5
+numpy==2.5.2
+pyarrow==25.0.1

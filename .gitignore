@@ -1,0 +1,33 @@
+data/raw/
+data/sample/
+ml/models/
+*.parquet
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.env
+dashboard/data_cache/
+ml/mlruns/
+ml/last_run_metrics.json
+hdfs_scripts/upload_manifest.csv
+venv/
+# scratch and backup files
+*.bak
+*.bak2
+*.bak*
+verify_*.txt
+docs/report_parts/
+notebooks/cache/
+# local-only copies of the report and viva notes
+docs/Project_Report.docx
+docs/Viva_Cheat_Sheet.pdf
+# per-user Streamlit settings (holds an email address)
+.streamlit/credentials.toml
+.streamlit/secrets.toml
+# the compact dashboard snapshots ARE committed: the hosted dashboard serves them
+!dashboard/data/
+!dashboard/data/*.parquet
+# local-only: course reports and slides
+docs/*
+!docs/RUNNING.md
+presentation/
